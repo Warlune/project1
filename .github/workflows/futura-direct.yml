@@ -1,0 +1,34 @@
+name: One generic direct Futura render
+
+on:
+  push:
+    branches: [codex-futura-direct-20270101]
+    paths:
+      - FuturaDirect.swift
+      - .github/workflows/futura-direct.yml
+
+permissions:
+  contents: read
+
+jobs:
+  direct-render:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render one generic atlas
+        run: swift FuturaDirect.swift artifacts/futura
+      - name: Hash and bound the artifact
+        shell: bash
+        run: |
+          shasum -a 256 artifacts/futura/*.png artifacts/futura/manifest.json > artifacts/futura/SHA256SUMS.txt
+          shasum -a 256 -c artifacts/futura/SHA256SUMS.txt
+          test "$(du -sk artifacts/futura | cut -f1)" -le 5120
+      - name: Upload one generic atlas
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-direct-futura-15-5
+          path: artifacts/futura/
+          if-no-files-found: error
+          retention-days: 7
+
