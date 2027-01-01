@@ -1,0 +1,37 @@
+name: Synthetic Mac font census
+
+on:
+  push:
+    branches: [codex-coreimage-probe-20270101]
+    paths:
+      - FontCensus.swift
+      - .github/workflows/font-census.yml
+
+permissions:
+  contents: read
+
+jobs:
+  font-census:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render generic hex font census
+        run: swift FontCensus.swift artifacts/census
+      - name: Check artifact size
+        if: always()
+        shell: bash
+        run: |
+          if [ -d artifacts ]; then
+            size_kib=$(du -sk artifacts | cut -f1)
+            echo "Synthetic artifact size: ${size_kib} KiB"
+            test "$size_kib" -le 102400
+          fi
+      - name: Upload generic font census
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-mac-font-census
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7
