@@ -1,0 +1,34 @@
+name: One generic retina Futura render
+
+on:
+  push:
+    branches: [codex-futura-retina-20270101]
+    paths:
+      - FuturaRetina.swift
+      - .github/workflows/futura-retina.yml
+
+permissions:
+  contents: read
+
+jobs:
+  retina-render:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render one generic high-resolution atlas
+        run: swift FuturaRetina.swift artifacts/retina
+      - name: Hash and bound artifact
+        shell: bash
+        run: |
+          shasum -a 256 artifacts/retina/*.png artifacts/retina/manifest.json > artifacts/retina/SHA256SUMS.txt
+          shasum -a 256 -c artifacts/retina/SHA256SUMS.txt
+          test "$(du -sk artifacts/retina | cut -f1)" -le 10240
+      - name: Upload one generic atlas
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-futura-retina-31
+          path: artifacts/retina/
+          if-no-files-found: error
+          retention-days: 7
+
