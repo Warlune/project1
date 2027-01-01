@@ -1,0 +1,42 @@
+name: Synthetic browser font atlas
+
+on:
+  push:
+    branches: [codex-browser-font-20270101]
+    paths:
+      - browser_font_probe.html
+      - run_chrome_probe.mjs
+      - extract_browser_atlas.py
+      - .github/workflows/browser-font-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  atlas:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render generic hex atlas in Chrome
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome='/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
+          if [[ ! -x "$chrome" ]]; then
+            chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+          fi
+          test -x "$chrome"
+          node -e "if (typeof WebSocket !== 'function') process.exit(1)"
+          node run_chrome_probe.mjs "$chrome" browser_font_probe.html browser_payload.txt
+          python3 extract_browser_atlas.py browser_payload.txt artifacts
+          (cd artifacts && shasum -a 256 -c SHA256SUMS.txt)
+          test "$(find artifacts -type f | wc -l | tr -d ' ')" = 3
+          test "$(du -sk artifacts | cut -f1)" -lt 10240
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-browser-futura-atlas
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 3
+
