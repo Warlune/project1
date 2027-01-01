@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Generic browser font atlas</title>
+<pre id="payload">PENDING</pre>
+<script>
+// This page renders only the generic hex alphabet and ordered pair metrics.
+// It has no network requests and contains no challenge image, address or key.
+(async () => {
+  const alphabet = "0123456789abcdefx";
+  const scale = 2, cellWidth = 176, rowHeight = 128;
+  const width = 18 * cellWidth, height = 5 * rowHeight;
+  const pairRowTop = 4 * rowHeight;
+  const phaseOffsets = [[0, 0], [1, 0], [0, 1], [1, 1]];
+  const filename = "futura_chrome_canvas_31_retina2.png";
+  try {
+    const face = new FontFace("ProbeFutura", 'local("Futura-Medium")',
+                              {style: "normal", weight: "400"});
+    await face.load();
+    document.fonts.add(face);
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d", {alpha: true, willReadFrequently: true});
+    if (!ctx) throw Error("2D canvas unavailable");
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.fillStyle = "rgba(255,255,255,1)";
+    ctx.textBaseline = "alphabetic";
+    ctx.font = '31px "ProbeFutura"';
+    const singles = [], pairs = [], pairGlyphCounts = [];
+    for (let c = 0; c < alphabet.length; c++) {
+      const ch = alphabet[c];
+      singles.push(ctx.measureText(ch).width * scale);
+      for (let p = 0; p < phaseOffsets.length; p++) {
+        const [dx, dy] = phaseOffsets[p];
+        ctx.fillText(ch, c * cellWidth / scale + 12 + dx / scale,
+                     p * rowHeight / scale + 48 + dy / scale);
+      }
+    }
+    for (const first of alphabet) for (const second of alphabet) {
+      pairs.push(ctx.measureText(first + second).width * scale);
+      pairGlyphCounts.push(2);
+    }
+    for (let c = 0; c < alphabet.length; c++) {
+      ctx.fillText(alphabet[c] + alphabet[c],
+                   c * cellWidth / scale + 8, pairRowTop / scale + 48);
+    }
+    ctx.fillText("0x", 17 * cellWidth / scale + 8,
+                 pairRowTop / scale + 48);
+    const zero = ctx.measureText("0");
+    const digitHeight = (zero.actualBoundingBoxAscent +
+                         zero.actualBoundingBoxDescent) * scale;
+    const png = canvas.toDataURL("image/png").split(",")[1];
+    const payload = {
+      png_base64: png,
+      manifest: {
+        probe_version: 1,
+        complete: true,
+        alphabet,
+        scale,
+        browser: navigator.userAgent,
+        font: "Futura-Medium",
+        css_font_size_px: 31,
+        rendered_digit_zero_path_height_px: digitHeight,
+        target_digit_height_px: 48,
+        downsample_factor_for_local_test: 2,
+        downsample_method_for_local_test: "2x2 premultiplied-alpha box average",
+        candidates: [{
+          font_requested: "Futura-Medium",
+          font_resolved: "CSS local(Futura-Medium), FontFace.load succeeded",
+          family_resolved: "Futura",
+          size_pt: 31,
+          size_kind: "chrome_canvas_31csspx_retina2_then_box2",
+          file: filename,
+          single_width_px: singles,
+          pair_width_px: pairs,
+          pair_glyph_count: pairGlyphCounts,
+          pair_sprites_skipped_for_width: 0,
+          digit_height_px_at_render: digitHeight
+        }],
+        geometry: {
+          cell_width_px: cellWidth,
+          single_row_height_px: rowHeight,
+          single_baseline_offset_px: 96,
+          single_x_inset_px: 24,
+          pair_row_top_px: pairRowTop,
+          pair_row_height_px: rowHeight,
+          pair_baseline_offset_px: 96,
+          pair_x_inset_px: 16,
+          width_px: width,
+          height_px: height,
+          phase_offsets_pixels: phaseOffsets,
+          pair_phase_offset_pixels: [0, 0]
+        },
+        pair_sprite_labels: [...alphabet].map(ch => ch + ch).concat(["0x"])
+      }
+    };
+    document.getElementById("payload").textContent = btoa(JSON.stringify(payload));
+  } catch (error) {
+    document.getElementById("payload").textContent = "ERROR:" +
+      String(error && error.stack || error);
+  }
+})();
+</script></html>
+
