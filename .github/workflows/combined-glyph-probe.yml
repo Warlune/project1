@@ -1,0 +1,138 @@
+name: One generic Futura and Menlo render
+
+on:
+  push:
+    branches: [codex-glyph-probe-20270101]
+    paths:
+      - FuturaOpaque.swift
+      - MenloDirect.swift
+      - .github/workflows/combined-glyph-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  render-generic-glyphs:
+    if: github.ref == 'refs/heads/codex-glyph-probe-20270101'
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact branch contents and source hashes
+        shell: bash
+        run: |
+          git ls-files > tracked-files.txt
+          printf '.github/workflows/combined-glyph-probe.yml\nFuturaOpaque.swift\nMenloDirect.swift\n' > expected-files.txt
+          cmp tracked-files.txt expected-files.txt
+          printf '099ec844cc56635855a824313b04889e24e279f3f0f72e3b78de05f03bc77f8e  FuturaOpaque.swift\n' | shasum -a 256 -c -
+          printf 'f9734f506b0b53a11ad64041d8ad3fd54b509e65b8e2582b312501ca2a77ad6e  MenloDirect.swift\n' | shasum -a 256 -c -
+          rm tracked-files.txt expected-files.txt
+      - name: Render two generic glyph atlases
+        shell: bash
+        run: |
+          swift FuturaOpaque.swift artifacts/opaque
+          swift MenloDirect.swift artifacts/menlo-direct
+      - name: Verify exact synthetic outputs
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import math
+          import struct
+          from pathlib import Path
+
+          root = Path('artifacts')
+          assert {p.name for p in root.iterdir()} == {'opaque', 'menlo-direct'}
+
+          def sha(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+
+          def png_size(path):
+              data = path.read_bytes()
+              assert data[:8] == b'\x89PNG\r\n\x1a\n'
+              assert data[12:16] == b'IHDR'
+              return struct.unpack('>II', data[16:24])
+
+          futura_dir = root / 'opaque'
+          futura_png = futura_dir / 'futura_medium_31_retina2_opaque.png'
+          assert {p.name for p in futura_dir.iterdir()} == {futura_png.name, 'manifest.json'}
+          futura = json.loads((futura_dir / 'manifest.json').read_text())
+          assert futura['complete'] is True and futura['probe_version'] == 4
+          assert futura['font'] == 'Futura-Medium' and futura['point_size_pt'] == 31.0
+          assert futura['alphabet'] == '0123456789abcdefx'
+          assert futura['render_mode'] == 'text_direct_on_no_alpha_srgb'
+          assert futura['background_rgb'] == [13, 10, 19]
+          assert futura['foreground_rgb'] == [233, 224, 209]
+          assert futura['scale'] == 2
+          assert futura['downsample_factor_for_local_test'] == 2
+          assert futura['mac_os'] == 'Version 26.7.3 (Build 25G342)'
+          assert futura['geometry']['width_px'] == 3168
+          assert futura['geometry']['height_px'] == 640
+          assert futura['geometry']['phase_offsets_pixels'] == [[0, 0], [1, 0], [0, 1], [1, 1]]
+          assert futura['geometry']['cell_width_px'] == 176
+          assert png_size(futura_png) == (3168, 640)
+          assert sha(futura_png) == futura['png_sha256']
+          assert len(futura['candidates']) == 1
+          assert futura['candidates'][0]['font_resolved'] == 'Futura-Medium'
+          assert futura['candidates'][0]['size_pt'] == 31.0
+          assert futura['candidates'][0]['file'] == futura_png.name
+          assert futura['candidates'][0]['sha256'] == sha(futura_png)
+          assert len(futura['candidates'][0]['single_width_px']) == 17
+          assert len(futura['candidates'][0]['pair_width_px']) == 17 * 17
+
+          menlo_dir = root / 'menlo-direct'
+          menlo_names = {'menlo_direct_42_63.png', 'menlo_direct_44.png', 'manifest.json'}
+          assert {p.name for p in menlo_dir.iterdir()} == menlo_names
+          menlo = json.loads((menlo_dir / 'manifest.json').read_text())
+          assert menlo['complete'] is True and menlo['probe_version'] == 1
+          assert menlo['synthetic_text'] == '0123456789abcdef0123456789abcdef'
+          assert menlo['mac_os'] == futura['mac_os']
+          assert menlo['canvas_px'] == [1024, 280]
+          assert menlo['x_origin_px'] == 64.0
+          assert menlo['phase_x_px'] == [0.0, 0.25, 0.5, 0.75]
+          assert menlo['baselines_top_px'] == [50.0, 110.0, 170.0, 230.0]
+          assert menlo['background_rgb'] == [13, 10, 19]
+          assert menlo['foreground_rgb'] == [255, 255, 255]
+          assert menlo['context'] == 'opaque-filled premultiplied RGBA sRGB, 1x physical pixels'
+          assert menlo['render_flags'] == [
+              'antialias_on', 'font_smoothing_off',
+              'font_subpixel_position_on', 'font_subpixel_quantization_allowed']
+          assert len(menlo['images']) == 2
+          for item, name, size in zip(menlo['images'],
+                                      ['menlo_direct_42_63.png', 'menlo_direct_44.png'],
+                                      [42.63, 44.0]):
+              path = menlo_dir / name
+              assert item['file'] == name and item['font_px'] == size
+              assert item['font_resolved'] == 'Menlo-Bold'
+              assert item['png_sha256'] == sha(path)
+              assert item['line_width_px'] > 0
+              assert len(item['glyph_positions_x_px']) == 32
+              assert all(isinstance(x, (int, float)) and math.isfinite(x)
+                         for x in item['glyph_positions_x_px'])
+              assert png_size(path) == (1024, 280)
+
+          assert sum(p.stat().st_size for p in root.rglob('*') if p.is_file()) <= 10 * 1024 * 1024
+          PY
+      - name: Upload Futura synthetic PNG and manifest only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generic-futura-opaque
+          path: |
+            artifacts/opaque/futura_medium_31_retina2_opaque.png
+            artifacts/opaque/manifest.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload Menlo synthetic PNGs and manifest only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generic-menlo-direct
+          path: |
+            artifacts/menlo-direct/menlo_direct_42_63.png
+            artifacts/menlo-direct/menlo_direct_44.png
+            artifacts/menlo-direct/manifest.json
+          if-no-files-found: error
+          retention-days: 1
