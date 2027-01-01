@@ -1,0 +1,29 @@
+name: Synthetic current-font atlas
+
+on:
+  push:
+    branches: [codex-coreimage-probe-20270101]
+    paths:
+      - CurrentFontAtlas.swift
+      - PriorMenloAtlas.swift
+      - .github/workflows/current-font-atlas.yml
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-font-atlas:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render generic current-font glyphs and pairs
+        run: swift CurrentFontAtlas.swift artifacts/current-font
+      - name: Render generic prior Menlo Bold control
+        run: swift PriorMenloAtlas.swift artifacts/prior-menlo
+      - name: Upload synthetic font artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-current-font-atlas
+          path: artifacts/
+          if-no-files-found: error
