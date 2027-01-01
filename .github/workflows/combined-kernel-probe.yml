@@ -1,0 +1,29 @@
+name: Combined Core Image kernel probe
+
+on:
+  push:
+    branches: [codex-combined-coreimage-20270101]
+    paths:
+      - CombinedKernelProbe.swift
+      - .github/workflows/combined-kernel-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-probe:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render the fixed synthetic sample and controls
+        run: swift CombinedKernelProbe.swift artifacts
+      - name: Record artifact hashes
+        run: shasum -a 256 artifacts/* > artifacts/SHA256SUMS.txt
+      - name: Upload synthetic response
+        uses: actions/upload-artifact@v4
+        with:
+          name: combined-coreimage-kernel
+          path: artifacts/
+          if-no-files-found: error
+
