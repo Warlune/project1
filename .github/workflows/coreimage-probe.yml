@@ -1,0 +1,27 @@
+name: Core Image calibration probe
+
+on:
+  push:
+    branches: [codex-coreimage-probe-20270101]
+    paths:
+      - Probe.swift
+      - .github/workflows/coreimage-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-probe:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the one-pass synthetic probe
+        run: swift Probe.swift artifacts
+      - name: Upload probe images and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: coreimage-calibration
+          path: artifacts/
+          if-no-files-found: error
+
